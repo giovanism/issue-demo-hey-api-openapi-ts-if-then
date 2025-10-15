@@ -1,0 +1,326 @@
+openapi: 3.1.0
+info:
+  title: User Management API
+  description: A simple API demonstrating JSON Schema if/then constructs
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+
+servers:
+  - url: https://api.example.com/v1
+    description: Production server
+
+paths:
+  /users:
+    post:
+      summary: Create a new user
+      description: Creates a new user with conditional validation based on account type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+            examples:
+              premium_user:
+                summary: Premium user example
+                value:
+                  name: "John Doe"
+                  email: "john@example.com"
+                  accountType: "premium"
+                  billingAddress:
+                    street: "123 Main St"
+                    city: "New York"
+                    country: "US"
+                    zipCode: "10001"
+                  creditLimit: 5000
+              basic_user:
+                summary: Basic user example
+                value:
+                  name: "Jane Smith"
+                  email: "jane@example.com"
+                  accountType: "basic"
+                  preferences:
+                    newsletter: true
+                    notifications: false
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid request data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /users/{userId}:
+    get:
+      summary: Get user by ID
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: User details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    CreateUserRequest:
+      type: object
+      required:
+        - name
+        - email
+        - accountType
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: User's full name
+        email:
+          type: string
+          format: email
+          description: User's email address
+        accountType:
+          type: string
+          enum: [basic, premium, enterprise]
+          description: Type of user account
+        billingAddress:
+          $ref: '#/components/schemas/Address'
+        creditLimit:
+          type: number
+          minimum: 0
+          description: Credit limit for premium/enterprise accounts
+        preferences:
+          $ref: '#/components/schemas/UserPreferences'
+        companyInfo:
+          $ref: '#/components/schemas/CompanyInfo'
+      
+      # Conditional validation using if/then
+      allOf:
+        # If accountType is premium, then billingAddress and creditLimit are required
+        - if:
+            properties:
+              accountType:
+                const: premium
+          then:
+            required:
+              - billingAddress
+              - creditLimit
+            properties:
+              creditLimit:
+                minimum: 1000
+                maximum: 10000
+        
+        # If accountType is enterprise, then companyInfo and billingAddress are required
+        - if:
+            properties:
+              accountType:
+                const: enterprise
+          then:
+            required:
+              - companyInfo
+              - billingAddress
+              - creditLimit
+            properties:
+              creditLimit:
+                minimum: 10000
+        
+        # If accountType is basic, then preferences are optional but creditLimit is not allowed
+        - if:
+            properties:
+              accountType:
+                const: basic
+          then:
+            not:
+              required:
+                - creditLimit
+                - billingAddress
+                - companyInfo
+
+    User:
+      type: object
+      required:
+        - id
+        - name
+        - email
+        - accountType
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique user identifier
+        name:
+          type: string
+          description: User's full name
+        email:
+          type: string
+          format: email
+          description: User's email address
+        accountType:
+          type: string
+          enum: [basic, premium, enterprise]
+          description: Type of user account
+        billingAddress:
+          $ref: '#/components/schemas/Address'
+        creditLimit:
+          type: number
+          minimum: 0
+          description: Credit limit for premium/enterprise accounts
+        preferences:
+          $ref: '#/components/schemas/UserPreferences'
+        companyInfo:
+          $ref: '#/components/schemas/CompanyInfo'
+        createdAt:
+          type: string
+          format: date-time
+          description: When the user was created
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the user was last updated
+
+    Address:
+      type: object
+      required:
+        - street
+        - city
+        - country
+      properties:
+        street:
+          type: string
+          minLength: 5
+          maxLength: 200
+          description: Street address
+        city:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: City name
+        state:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: State or province
+        country:
+          type: string
+          pattern: '^[A-Z]{2}$'
+          description: Two-letter country code
+        zipCode:
+          type: string
+          description: Postal code
+      
+      # Conditional validation for zipCode based on country
+      if:
+        properties:
+          country:
+            enum: ["US", "CA"]
+      then:
+        required:
+          - zipCode
+        properties:
+          zipCode:
+            pattern: '^[0-9]{5}(-[0-9]{4})?$'
+
+    UserPreferences:
+      type: object
+      properties:
+        newsletter:
+          type: boolean
+          default: false
+          description: Subscribe to newsletter
+        notifications:
+          type: boolean
+          default: true
+          description: Enable notifications
+        theme:
+          type: string
+          enum: [light, dark, auto]
+          default: auto
+          description: UI theme preference
+        language:
+          type: string
+          pattern: '^[a-z]{2}$'
+          default: en
+          description: Preferred language (ISO 639-1 code)
+
+    CompanyInfo:
+      type: object
+      required:
+        - name
+        - industry
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 200
+          description: Company name
+        industry:
+          type: string
+          enum: [technology, finance, healthcare, retail, manufacturing, other]
+          description: Company industry
+        size:
+          type: string
+          enum: [startup, small, medium, large, enterprise]
+          description: Company size
+        website:
+          type: string
+          format: uri
+          description: Company website URL
+        taxId:
+          type: string
+          description: Tax identification number
+      
+      # If size is enterprise, then taxId is required
+      if:
+        properties:
+          size:
+            const: enterprise
+      then:
+        required:
+          - taxId
+
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Error code
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                description: Field that caused the error
+              issue:
+                type: string
+                description: Description of the issue
+          description: Additional error details
